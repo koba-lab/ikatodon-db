@@ -57,7 +57,7 @@ services:
       - mastodon_network
 
   node-exporter:
-    image: prom/node-exporter:v1.13.1
+    image: prom/node-exporter:v1
     restart: always
     network_mode: host
     pid: host
