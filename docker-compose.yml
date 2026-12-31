@@ -1,12 +1,10 @@
-version: '3.8'
-
 services:
   postgres16:
     image: postgres:16
     restart: always
     environment:
-      POSTGRES_DB: mastodon_production
-      POSTGRES_USER: mastodon
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASS}
       POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=C"
     volumes:
@@ -14,26 +12,27 @@ services:
       - /var/lib/postgresql/16/data:/var/lib/postgresql/data
       # 設定ファイルのマウント
       - ./postgresql.conf:/etc/postgresql/postgresql.conf
-      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf
+      # dumpファイル用の一時ディレクトリマウント
+      - /tmp/dump:/host_dump:ro
     ports:
       # プライベートネットワークのIPでバインド
       - "${PRIVATE_IP:-0.0.0.0}:5432:5432"
-    # パフォーマンス最適化設定
-    shm_size: 1gb
+    # パフォーマンス最適化設定（DB専用サーバー用）
+    shm_size: 384mb                       # 増加（shared_buffersの2倍程度）
     command: >
       postgres
       -c config_file=/etc/postgresql/postgresql.conf
       -c shared_preload_libraries=pg_stat_statements
-    # リソース制限（必要に応じて調整）
+    # リソース制限（DB専用サーバー用に調整）
     deploy:
       resources:
         limits:
-          memory: 4G
+          memory: 768M                    # ホストメモリの75%に制限
         reservations:
-          memory: 2G
+          memory: 384M                    # 最小メモリを増加
     # ヘルスチェック
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mastodon -d mastodon_production"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -42,26 +41,35 @@ services:
     networks:
       - mastodon_network
 
-  # Mackerel monitoring agent
-  mackerel-agent:
-    image: mackerel/mackerel-agent:latest
-    hostname: ${HOSTNAME:-pg16-container}
+  # 計測役。Redis サーバーの vmagent（koba-lab/ikatodon-redis）がプライベート網から集める
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    restart: always
+    mem_limit: 48m
+    memswap_limit: 48m
     environment:
-      - apikey=${MACKEREL_API_KEY}
-      - enable_docker_plugin=1
-      - auto_retirement=0
-      - opts=-v
-      - roles=ikatodon:db
-      - include=/etc/mackerel-agent/conf.d/*.conf
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /var/lib/mackerel-agent/:/var/lib/mackerel-agent/
-      - ./mackerel/postgres.conf:/etc/mackerel-agent/conf.d/postgres.conf:ro
-    depends_on:
-      - postgres16
-    restart: unless-stopped
+      DATA_SOURCE_URI: postgres16:5432/${DB_NAME}?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASS}
+    command:
+      - --collector.stat_statements
+    ports:
+      - "${PRIVATE_IP:-127.0.0.1}:9187:9187"
     networks:
       - mastodon_network
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: always
+    network_mode: host
+    pid: host
+    mem_limit: 32m
+    memswap_limit: 32m
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=${PRIVATE_IP:-127.0.0.1}:9100
+    volumes:
+      - /:/host:ro,rslave
 
 networks:
   mastodon_network:
