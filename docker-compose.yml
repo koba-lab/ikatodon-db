@@ -12,8 +12,6 @@ services:
       - /var/lib/postgresql/16/data:/var/lib/postgresql/data
       # 設定ファイルのマウント
       - ./postgresql.conf:/etc/postgresql/postgresql.conf
-      # dumpファイル用の一時ディレクトリマウント
-      - /tmp/dump:/host_dump:ro
     ports:
       # プライベートネットワークのIPでバインド
       - "${PRIVATE_IP:-0.0.0.0}:5432:5432"
