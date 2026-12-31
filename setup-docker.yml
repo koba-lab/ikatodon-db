@@ -186,6 +186,17 @@
         - ansible_facts['services']['ufw.service'] is defined
       ignore_errors: yes
 
+    - name: Configure firewall for node-exporter (if ufw is enabled)
+      ufw:
+        rule: allow
+        port: '9100'
+        proto: tcp
+        src: "{{ private_network.ip | ipaddr('network/prefix') }}"  # プライベートネットワーク全体
+      when:
+        - private_network.ip is defined
+        - ansible_facts['services']['ufw.service'] is defined
+      ignore_errors: yes
+
     - name: Install useful tools for PostgreSQL management
       apt:
         name:

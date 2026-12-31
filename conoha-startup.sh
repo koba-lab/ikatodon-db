@@ -86,6 +86,7 @@ ufw default deny incoming
 ufw default allow outgoing
 ufw allow ssh
 ufw allow from 192.168.0.0/24 to any port 5432  # PostgreSQL (プライベートネットワーク)
+ufw allow from 192.168.0.0/24 to any port 9100 proto tcp  # node-exporter (プライベートネットワーク)
 
 # fail2banの設定
 echo "Configuring fail2ban..."
